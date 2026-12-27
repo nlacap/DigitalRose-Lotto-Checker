@@ -6,7 +6,7 @@ import { APP_VERSION } from './config.js';
 import { sanitizeState, sanitizeResults } from './storage.js';
 
 export const BACKUP_APP = 'DigitalRose Lotto Checker';
-export const BACKUP_FORMAT = 1;
+export const BACKUP_FORMAT = 2; // 1 = one entry per game (2.7.0 and earlier), still restored
 
 /** One line of text holding everything worth moving. */
 export function makeBackup(state, results, now = new Date()) {
@@ -44,9 +44,11 @@ export function parseBackup(text) {
   if (typeof obj.format === 'number' && obj.format > BACKUP_FORMAT) {
     return { ok: false, error: 'This backup was made by a newer version of the app. Update this copy first, then try again.' };
   }
+  // An older backup is judged by when it was made: a draw not held by then had no winning numbers.
+  const made = Date.parse(obj.exportedAt);
   return {
     ok: true,
-    state: sanitizeState(obj.state),
+    state: sanitizeState(obj.state, new Date(Number.isNaN(made) ? Date.now() : Math.min(made, Date.now()))),
     results: sanitizeResults(obj.results),
     exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : null,
   };

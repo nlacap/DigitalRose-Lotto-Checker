@@ -472,3 +472,41 @@ input[type=date] {
   flex: none;
   padding: 9px 11px;
 }
+
+/* ---- one entry per draw ---- */
+[hidden] {
+  display: none !important;
+}
+.tabrow {
+  flex-wrap: wrap;
+}
+.tab {
+  min-height: 44px;
+}
+.drawContext {
+  margin-top: 8px;
+  font-size: 13px;
+  font-weight: 800;
+  color: #6dd4ff;
+}
+.copyBox {
+  margin-top: 10px;
+  border: 1px solid #5277a5;
+  border-radius: 12px;
+  background: #0b2448;
+  padding: 10px 12px;
+  margin-bottom: 10px;
+}
+.copyBox ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.drawList {
+  max-height: 260px;
+  overflow: auto;
+}
+.savedItem.current {
+  border-color: #6dd4ff;
+}

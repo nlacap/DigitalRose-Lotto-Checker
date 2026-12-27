@@ -40,50 +40,70 @@ const datesIn = s => [...String(s).matchAll(DATE)].map(m => toIsoDate(m[1], m[2]
 
 /**
  * @param {string} text
- * @param {{fallbackDate?:string}} [opts] used when the text has no draw dates
+ * @param {{fallbackDate?:string}} [opts] suggested when the text has no draw dates
  *   (e.g. a screenshot that cuts off the DRAW DATE column)
  * @returns {{results: {gameIndex:number, date:string, numbers:number[], dateGuessed:boolean}[], rejected:string[]}}
- *   dateGuessed is true when the date came from fallbackDate, not from the text.
- *   numbers are sorted ascending. Duplicate rows are collapsed.
+ *   dateGuessed is true when the date came from fallbackDate, not from the text — ask before saving those.
+ *   numbers are sorted ascending. Identical rows are collapsed; rows that contradict each other are rejected.
  */
 export function parseResults(text, { fallbackDate = null } = {}) {
   const lines = String(text ?? '').split(/\r?\n/).map(l => l.trim()).filter(Boolean);
   const rows = [];
+  const rejected = [];
 
-  // 1) row by row: game, combination and date on one line
-  let rowMode = 0;
+  // 1) row by row: game and combination (and normally the date) on one line
   lines.forEach(line => {
     const combos = combosIn(line);
+    if (!GAME_LINE.test(line) || !combos.length) return;
     const dates = datesIn(line);
-    if (GAME_LINE.test(line) && combos.length && (dates.length || fallbackDate)) {
-      rowMode++;
-      rows.push({ label: line, combo: combos[0], date: dates[0] ?? fallbackDate, guessed: !dates.length });
+    // more than one draw on a line: there is no telling which date goes with which numbers
+    const sixes = new Set(combos.filter(c => c.length === 6).map(c => c.join('-')));
+    if (gameFromLabel(line) != null && (new Set(dates).size > 1 || sixes.size > 1)) {
+      rejected.push(`${GAMES[gameFromLabel(line)].name}: found more than one ${sixes.size > 1 ? 'combination' : 'draw date'} on the same line. Not saved — paste one result per line.`);
+      return;
     }
+    rows.push({ label: line, combo: combos[0], date: dates.length ? dates[0] : fallbackDate, guessed: !dates.length, badDate: dates.length > 0 && !dates[0] });
   });
 
-  // 2) column by column fallback
-  if (!rowMode) {
+  // 2) column by column fallback. Columns are only paired when they line up exactly: with an entry
+  //    missing there is no telling which one, and every row after it would get the wrong value.
+  if (!rows.length && !rejected.length) {
     const labels = lines.filter(l => GAME_LINE.test(l) && !NOT_A_GAME.test(l) && l.length < 40 && !combosIn(l).length);
     const combos = lines.flatMap(combosIn);
     const dates = lines.flatMap(datesIn);
-    const n = Math.min(labels.length, combos.length);
-    for (let i = 0; i < n; i++) rows.push({ label: labels[i], combo: combos[i], date: dates[i] ?? fallbackDate, guessed: dates[i] == null });
+    const oneDate = dates.length > labels.length && new Set(dates).size === 1; // e.g. the search box date as well
+    if (labels.length && combos.length) {
+      if (labels.length !== combos.length) {
+        rejected.push(`Found ${labels.length} game name${labels.length > 1 ? 's' : ''} but ${combos.length} combination${combos.length > 1 ? 's' : ''}, so they could not be matched up safely. Copy complete rows and try again.`);
+      } else if (dates.length && dates.length !== labels.length && !oneDate) {
+        rejected.push(`Found ${labels.length} results but ${dates.length} draw date${dates.length > 1 ? 's' : ''}, so the dates could not be matched up safely. Copy complete rows and try again.`);
+      } else {
+        labels.forEach((label, i) => rows.push({ label, combo: combos[i], date: dates.length ? dates[i] : fallbackDate, guessed: !dates.length, badDate: dates.length > 0 && !dates[i] }));
+      }
+    }
   }
 
-  const results = [];
-  const rejected = [];
-  const seen = new Set();
-  rows.forEach(({ label, combo, date, guessed }) => {
+  const byDraw = new Map();
+  rows.forEach(({ label, combo, date, guessed, badDate }) => {
     const gameIndex = gameFromLabel(label);
     if (gameIndex == null) return; // 2D/3D/4D/6D — not supported, skip quietly
     const name = GAMES[gameIndex].name;
+    if (badDate) { rejected.push(`${name}: the draw date in the text is not a real date.`); return; }
     if (!date) { rejected.push(`${name}: draw date not found — set the Draw Date above, then paste again.`); return; }
     const v = validateSet(combo, GAMES[gameIndex].max);
     if (v.status !== 'ok') { rejected.push(`${name} ${date}: ${v.errors.join(' ')}`); return; }
     const key = gameIndex + '|' + date;
-    if (seen.has(key)) return;
-    seen.add(key);
-    results.push({ gameIndex, date, numbers: v.numbers, dateGuessed: !!guessed });
+    if (!byDraw.has(key)) byDraw.set(key, []);
+    const same = byDraw.get(key).find(r => r.numbers.join() === v.numbers.join());
+    if (same) same.dateGuessed &&= guessed;
+    else byDraw.get(key).push({ gameIndex, date, numbers: v.numbers, dateGuessed: guessed });
   });
+
+  const results = [];
+  for (const found of byDraw.values()) {
+    if (found.length === 1) { results.push(found[0]); continue; }
+    const { gameIndex, date } = found[0];
+    rejected.push(`${GAMES[gameIndex].name} ${date}: conflicting results in the pasted text (${found.map(r => r.numbers.join('-')).join(' and ')}). None was saved — keep only the correct row.`);
+  }
   return { results, rejected };
 }

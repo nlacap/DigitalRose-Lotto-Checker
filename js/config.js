@@ -1,12 +1,15 @@
 // Static configuration. Nothing in here touches the DOM or storage.
 
-export const APP_VERSION = '2.7.0';
+export const APP_VERSION = '2.8.0';
 
-export const STORAGE_KEY = 'pcso-lotto-checker-v1'; // kept so existing saved bets still load
+export const STORAGE_KEY = 'pcso-lotto-checker-v3';
+// Data saved by 2.7.0 and earlier (one entry per game). Read once to migrate and never written
+// again, so it stays on the device as a copy of what was there before the update.
+export const LEGACY_KEY = 'pcso-lotto-checker-v1';
 export const BACKUP_KEY = STORAGE_KEY + '.backup';
 export const RESULTS_KEY = 'pcso-lotto-results-v1'; // official winning numbers saved on this device
 export const RESULTS_KEEP = 60;                     // draws kept per game
-export const SCHEMA_VERSION = 2;
+export const SCHEMA_VERSION = 3;
 
 export const PICK_COUNT = 6; // numbers per bet / per draw
 export const BET_SLOTS = 6;  // bet rows shown on screen

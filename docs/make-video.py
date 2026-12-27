@@ -279,9 +279,9 @@ def main():
 
         # ---- 7. date auto-fill, clearing, backup
         r.scroll_to("#newDraw", 0.30, steps=10)
-        r.caption(7, "Dates fill themselves", "Enter bets and the next draw date for that game is set for you. Each game keeps its own bets.")
+        r.caption(7, "Dates fill themselves", "Enter bets and the next draw date for that game is set for you. Every game and date keeps its own bets.")
         r.hold(2.6)
-        r.caption(7, "Clearing", "NEW DRAW clears only this game. CLEAR ALL GAMES wipes every game, after you confirm.")
+        r.caption(7, "Clearing", "CLEAR THIS DRAW clears only this game and date. CLEAR ALL GAMES wipes every saved draw, after you confirm.")
         r.scroll_to("#clearAllGames", 0.30, steps=6)
         r.hold(3.0)
         r.scroll_to("#backupFill", 0.20, steps=10)

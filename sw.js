@@ -7,7 +7,7 @@
 //
 // Bump CACHE when the list of files changes.
 
-const CACHE = 'drlotto-v20';
+const CACHE = 'drlotto-v21';
 const ASSETS = [
   './',
   './index.html',
