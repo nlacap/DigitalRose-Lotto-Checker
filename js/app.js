@@ -173,7 +173,8 @@ function goToDate(iso) {
       if (resultsAvailable(iso)) { s.draws[iso] = draft; delete s.draws['']; }
       else { // a draw that hasn't been held has no winning numbers, so those stay behind
         s.draws[iso] = { bets: draft.bets, wins: blankRow() };
-        s.draws[''] = { bets: blankBets(), wins: draft.wins };
+        // and must be confirmed before they are used: nothing says which draw they belong to
+        s.draws[''] = { bets: blankBets(), wins: draft.wins, ...(draft.wins.some(Boolean) ? { unverified: true } : {}) };
       }
       note = ' Your entries were saved under this date.';
     }
@@ -453,7 +454,11 @@ function wire() {
     heading: 'Select Winning Numbers',
     numbers: draw().wins.filter(Boolean),
     max: game().max,
-    onSave: nums => { setWins(nums); afterEdit('Winning numbers saved.'); },
+    // The board opens with the current numbers selected, so saving it does not confirm unverified ones.
+    onSave: nums => {
+      draw().wins = nums.map(String);
+      afterEdit('Winning numbers saved.' + (winsUnverified() ? ' Please confirm them below the boxes before comparing.' : ''));
+    },
   }));
 
   $('#luckyEmpty').addEventListener('click', luckyEmptyBets);
@@ -626,7 +631,7 @@ function setWins(nums) {
   delete draw().unverified;
 }
 
-/** Winning numbers from 2.7.0 or earlier that nobody has confirmed. A matching saved result is confirmation. */
+/** Winning numbers that could belong to another draw (see `unverified` in storage.js) and nobody has confirmed. A matching saved result is confirmation. */
 function winsUnverified() {
   if (!draw().unverified || waitingForDraw()) return false;
   const saved = slot().date && findResult(results, state.game, slot().date);
@@ -643,7 +648,7 @@ function showConflict() {
   const hint = $('#winHint');
   if (unverified) {
     hint.className = 'hint warn';
-    hint.textContent = `${hint.textContent} These numbers were saved by an older version, which could keep them from another date. Check them against the official results for this draw.`.trim();
+    hint.textContent = `${hint.textContent} These numbers were saved by an older version or without a draw date, so they could be from another draw. Check them against the official results for this draw.`.trim();
   }
   if (!saved) return;
   hint.className = 'hint warn';
@@ -942,7 +947,7 @@ function runCompare() {
   } else if (conflictingResult()) {
     problems.push(`Winning numbers: you entered ${fmtNums(win.numbers)}, but the saved official result for this draw is ${fmtNums(conflictingResult())}. Choose which one is correct above, then compare again.`);
   } else if (winsUnverified()) {
-    problems.push('Winning numbers: these were saved by an older version and could be from another date. Check them against the official results, then tap YES, THESE ARE CORRECT above (or enter the right ones).');
+    problems.push('Winning numbers: these were saved by an older version or without a draw date, so they could be from another draw. Check them against the official results, then tap YES, THESE ARE CORRECT above (or enter the right ones).');
   }
 
   const validBets = bets.map(r => (r.status === 'ok' ? r.numbers : null));

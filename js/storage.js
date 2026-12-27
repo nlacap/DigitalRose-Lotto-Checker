@@ -12,8 +12,8 @@ export const blankRow = () => Array(PICK_COUNT).fill('');
 export const blankBets = () => Array.from({ length: BET_SLOTS }, blankRow);
 /**
  * One draw of one game: its bets and its winning numbers. `unverified: true` is added when the winning
- * numbers came from 2.7.0 or earlier, where they could belong to another date: Compare must not use
- * them until the user has confirmed or replaced them.
+ * numbers could belong to another draw — they came from 2.7.0 or earlier, or were left without a date
+ * when their bets moved to a future draw. Compare must not use them until the user has confirmed or replaced them.
  */
 export const blankEntry = () => ({ bets: blankBets(), wins: blankRow() });
 

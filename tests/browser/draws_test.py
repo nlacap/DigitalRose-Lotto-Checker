@@ -301,6 +301,28 @@ def replacing_old_numbers_also_settles_it(a, new):
     assert not a.shown("#confirmWins") and a.jackpot()  # same as the saved official result
 
 @test
+def undated_old_numbers_stay_unconfirmed_when_the_bets_move(a, new):
+    legacy(a, ""); a.date(D29)                       # the bets move to a future draw, the numbers stay undated
+    assert (a.row(0), a.row("w")) == (S, "")
+    a.date(""); a.date(D19); a.put(0, S)
+    assert a.row("w") == S and a.shown("#confirmWins") and not a.jackpot()
+
+@test
+def undated_new_numbers_left_behind_need_a_yes(a, new):
+    a.put("w", S); a.put(0, S); a.date(D29)          # typed in this version, then split the same way
+    a.date(""); a.date(D19); a.put(0, S)
+    assert a.shown("#confirmWins") and not a.jackpot()
+    a.click("#confirmWins"); assert a.jackpot()
+
+@test
+def number_board_does_not_confirm_old_numbers(a, new):
+    legacy(a, D22); a.click("#pickWin"); a.click("#pickerSave")
+    assert a.shown("#confirmWins") and "confirm" in a.status and not a.jackpot()
+    a.click("#pickWin"); a.click('.num[data-n="6"]'); a.click('.num[data-n="7"]'); a.click("#pickerSave")
+    assert a.shown("#confirmWins")                   # five of the six are still the old ones
+    a.page.reload(); a.click("#confirmWins"); a.click("#compare"); assert "Best result: 5/6" in a.status
+
+@test
 def migration_that_cannot_be_saved_says_so(a, new):
     a.page.add_init_script(f"({FAIL_WRITES})('{KEY}')"); legacy(a, D22)
     assert a.store() is None and "could NOT be saved" in a.status and not a.jackpot() and a.store(LEGACY)

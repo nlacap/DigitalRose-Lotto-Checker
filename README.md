@@ -104,8 +104,9 @@ no more, no less.
   The lock lifts by itself at 9:00 PM. Philippine time is used even if the phone is set to another zone.
 - Changing the date, a bet or a winning number clears the last Compare result, so it never describes
   other numbers. The game and date being compared are shown above the button and in the result.
-- Winning numbers carried over from 2.7.0 or earlier are not used by Compare until you confirm or replace
-  them, or they match a saved official result.
+- Winning numbers that could belong to another draw are not used by Compare until you confirm or replace
+  them, or they match a saved official result: those from 2.7.0 or earlier, and those left without a draw
+  date when their bets moved to a future draw. Saving them again on the number board does not confirm them.
 - Restoring a backup is all or nothing: if the device can't store it, nothing changes and the backup text
   stays in the box. Official results that differ from yours are listed for you to decide.
 - Warnings (not blocking): date not on the game's usual draw day (silenced when a saved official
@@ -152,7 +153,7 @@ Data on the phone (localStorage):
 
 ```
 npm test                                # 67 unit tests
-python3 tests/browser/draws_test.py     # 36 browser tests of the page itself (needs Playwright + Chromium)
+python3 tests/browser/draws_test.py     # 39 browser tests of the page itself (needs Playwright + Chromium)
 ```
 
 To preview locally, serve the folder over HTTP (ES modules don't load from `file://`):
