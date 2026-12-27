@@ -47,8 +47,11 @@ date picker and the clipboard, so never describe those as tested otherwise.
 - Migrated data must be saved on first open, because what is kept depends on the time.
 - The first open after a release can combine the new `index.html` with the old cached JavaScript, so do
   not remove or rename element ids that the previous version uses.
-- A release needs a new `APP_VERSION` in `js/config.js` and a new `CACHE` in `sw.js`, with every new
-  file listed in `ASSETS`. The app must still open offline.
+- A pull request that changes app files (`index.html`, `manifest.webmanifest`, `sw.js`, or anything in
+  `css/`, `js/` or `icons/`) needs a new `APP_VERSION` in `js/config.js` and a new `CACHE` in `sw.js`,
+  with every new app file listed in `ASSETS`. The app must still open offline.
+- A pull request that changes only documentation, tests or GitHub workflows needs no version or cache
+  bump. Do not report a missing one.
 
 ### Tickets and pasted results (P1)
 
