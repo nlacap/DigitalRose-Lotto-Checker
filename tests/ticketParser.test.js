@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { splitNumbers, detectGame, parseTicket } from '../js/ticketParser.js';
+import { splitNumbers, detectGame, parseTicket, findTicketDate } from '../js/ticketParser.js';
 
 test('splitNumbers', () => {
   assert.deepEqual(splitNumbers('05-12-23 34,40 41'), ['05', '12', '23', '34', '40', '41']);
@@ -50,4 +50,27 @@ test('parseTicket: more than six bets reports overflow', () => {
   const r = parseTicket(Array.from({ length: 7 }, (_, n) => line(n)).join('\n'), 4);
   assert.equal(r.bets.length, 6);
   assert.equal(r.overflow, 1);
+});
+
+test('findTicketDate reads the printed draw date', () => {
+  const d = t => findTicketDate(t).date;
+  for (const t of ['DRAW 12/25/26 FRI', 'DRAW DATE: 12/25/2026', 'Dec 25, 2026', 'DEC 25 26', 'FRI 25-DEC-26', '25 December 2026', '2026-12-25', '12-25-2026', '25/12/2026']) {
+    assert.equal(d(t), '2026-12-25', t);
+  }
+  assert.equal(d('DRAW 12/25/26 FRI\nSOLD 12/23/26 10:15'), '2026-12-25'); // purchase date is not the draw date
+  assert.equal(findTicketDate('12/25/26\n12/23/26').problem, 'several');
+  assert.equal(findTicketDate('DRAW 02/30/26').problem, 'invalid');
+  assert.equal(findTicketDate('A 03 11 19 27 38 45').problem, 'none');
+});
+
+test('dates and times on a ticket are never read as bets', () => {
+  const r = parseTicket('ULTRA LOTTO 6/58 12/27/26 9PM\nSOLD 12/26/26 10:15:22\nA. 02 14 29 30 33 38');
+  assert.deepEqual(r.bets, [[2, 14, 29, 30, 33, 38]]);
+  assert.deepEqual(r.rejected, []);
+});
+
+test('bets written with dashes or slashes are not mistaken for dates', () => {
+  assert.deepEqual(parseTicket('05-12-23-34-40-41').bets, [[5, 12, 23, 34, 40, 41]]);
+  assert.deepEqual(parseTicket('05-12-23 34 40 41').bets, [[5, 12, 23, 34, 40, 41]]);
+  assert.deepEqual(parseTicket('03/11/19/27/38/41').bets, [[3, 11, 19, 27, 38, 41]]);
 });

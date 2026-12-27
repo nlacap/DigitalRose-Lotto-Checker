@@ -6,7 +6,7 @@ import { APP_VERSION } from './config.js';
 import { sanitizeState, sanitizeResults } from './storage.js';
 
 export const BACKUP_APP = 'DigitalRose Lotto Checker';
-export const BACKUP_FORMAT = 1;
+export const BACKUP_FORMAT = 2; // 1 = one entry per game (2.7.0 and earlier), still restored
 
 /** One line of text holding everything worth moving. */
 export function makeBackup(state, results, now = new Date()) {

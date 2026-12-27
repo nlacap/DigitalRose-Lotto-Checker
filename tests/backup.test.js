@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeBackup, parseBackup, resultsToList, BACKUP_APP } from '../js/backup.js';
-import { defaultState, sanitizeState, mergeResults, gameHasData } from '../js/storage.js';
+import { defaultState, sanitizeState, entryOf, mergeResults, gameHasData } from '../js/storage.js';
 
 const sample = () => {
   const st = defaultState();
   st.game = 2;
   st.byGame[0].date = '2026-10-31';
-  st.byGame[0].bets[0] = ['4', '8', '15', '16', '23', '42'];
-  st.byGame[2].bets[1] = ['01', '02', '03', '04', '05', '06'];
-  st.byGame[2].wins = ['7', '14', '21', '28', '35', '42'];
+  entryOf(st.byGame[0]).bets[0] = ['4', '8', '15', '16', '23', '42'];
+  entryOf(st.byGame[0], '2026-10-29').bets[0] = ['1', '2', '3', '4', '5', '6']; // an earlier draw of the same game
+  entryOf(st.byGame[2]).bets[1] = ['01', '02', '03', '04', '05', '06'];
+  entryOf(st.byGame[2]).wins = ['7', '14', '21', '28', '35', '42'];
   const results = { 0: { '2026-10-29': [3, 9, 14, 22, 31, 40] }, 4: { '2026-10-30': [1, 2, 3, 4, 5, 6] } };
   return { st, results };
 };
@@ -70,7 +71,7 @@ test('damaged content is repaired, not trusted', () => {
   assert.equal(r.ok, true);
   assert.equal(r.state.game, 0);
   assert.equal(r.state.byGame[0].date, '');
-  assert.deepEqual(r.state.byGame[0].bets[0], ['', '5', '', '', '', '']);
+  assert.deepEqual(entryOf(r.state.byGame[0]).bets[0], ['', '5', '', '', '', '']);
   assert.deepEqual(Object.keys(r.results[0]), ['2026-10-30']);
 });
 
@@ -91,4 +92,12 @@ test('resultsToList feeds mergeResults', () => {
   assert.equal(merged.db[4]['2026-10-30'].join(), '1,2,3,4,5,6');
   assert.equal(merged.added, 2);
   assert.deepEqual(resultsToList(null), []);
+});
+
+test('a backup from 2.7.0 (one entry per game) is still restored', () => {
+  const old = JSON.stringify({ app: BACKUP_APP, format: 1, state: { v: 2, game: 0, byGame: [{ date: '2026-10-29', bets: [['1', '2', '3', '4', '5', '6']], wins: ['7', '8', '9', '10', '11', '12'] }] }, results: {} });
+  const r = parseBackup(old);
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.state.byGame[0].draws['2026-10-29'].bets[0], ['1', '2', '3', '4', '5', '6']);
+  assert.deepEqual(r.state.byGame[0].draws['2026-10-29'].wins, ['7', '8', '9', '10', '11', '12']);
 });

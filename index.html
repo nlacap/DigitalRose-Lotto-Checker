@@ -36,10 +36,29 @@
       <label for="drawDate">DRAW DATE</label>
       <input id="drawDate" type="date">
       <div class="hint" id="dateHint" aria-live="polite"></div>
+      <div class="actions">
+        <button type="button" class="action secondary" id="nextDraw">GO TO NEXT DRAW</button>
+      </div>
+      <div class="help">Every draw date keeps its own bets and winning numbers. Pick another date to start or reopen that draw.</div>
+      <details class="quick" id="drawHistory" hidden>
+        <summary id="drawHistoryTitle"></summary>
+        <div class="savedList drawList" id="drawList"></div>
+        <div class="actions">
+          <button type="button" class="action danger" id="deleteDraws">Delete all saved draws for this game</button>
+        </div>
+      </details>
     </section>
 
     <section class="card">
       <div class="title">1. Enter Your Bet Numbers</div>
+      <div class="drawContext"></div>
+      <div class="copyBox" id="copyBox" hidden>
+        <div class="help" id="copyText"></div>
+        <div class="actions">
+          <button type="button" class="action" id="copyBets"></button>
+          <button type="button" class="action secondary" id="moveBets">MOVE BETS HERE</button>
+        </div>
+      </div>
       <div class="help">Type six numbers, tap 🎲 LUCKY PICK for random numbers, use the NUMBER BOARD, or scan your ticket below.</div>
       <details class="quick" id="quickFill">
         <summary>📷 Scan or paste your ticket</summary>
@@ -60,6 +79,7 @@
 
     <section class="card">
       <div class="title">2. Enter Winning Numbers</div>
+      <div class="drawContext"></div>
       <div class="help">Type the six official winning numbers or select them on the board. You can also paste all six at once (e.g. 05-12-23-34-40-41) into the first box.</div>
       <div class="drawWait" id="drawWait" role="status" hidden></div>
       <details class="quick" id="resultsFill">
@@ -71,6 +91,14 @@
           <button type="button" class="action" id="saveResults">SAVE RESULTS</button>
           <button type="button" class="action secondary" id="clearResultsText">Clear Text</button>
         </div>
+        <div class="copyBox" id="pendingBox" role="status" hidden>
+          <div class="help"><b>Not saved yet.</b> Please confirm:</div>
+          <ul id="pendingList"></ul>
+          <div class="actions">
+            <button type="button" class="action" id="savePending">YES, SAVE</button>
+            <button type="button" class="action secondary" id="dropPending">Don't Save</button>
+          </div>
+        </div>
         <div class="savedList" id="savedList"></div>
         <div class="actions">
           <button type="button" class="action danger" id="clearSaved" hidden>Clear saved results</button>
@@ -79,15 +107,17 @@
       <div class="six" id="wins"></div>
       <div class="hint" id="winHint" aria-live="polite"></div>
       <button type="button" class="action useSaved" id="useSaved" hidden>USE SAVED OFFICIAL RESULT</button>
+      <button type="button" class="action useSaved" id="keepMine" hidden>MINE ARE CORRECT — UPDATE SAVED RESULT</button>
       <button type="button" class="action winBtn" id="pickWin">🏆 SELECT WINNING NUMBERS ON BOARD</button>
+      <div class="drawContext"></div>
       <button type="button" class="action compare" id="compare">✓ COMPARE ALL BETS</button>
       <div class="actions">
-        <button type="button" class="action secondary" id="newDraw">NEW DRAW / CLEAR ALL</button>
+        <button type="button" class="action secondary" id="newDraw">CLEAR THIS DRAW</button>
       </div>
       <div class="actions">
         <button type="button" class="action danger" id="clearAllGames">CLEAR ALL GAMES</button>
       </div>
-      <div class="help">NEW DRAW clears only the selected game. CLEAR ALL GAMES clears all five (saved official results are kept).</div>
+      <div class="help">CLEAR THIS DRAW clears only the game and date shown above. CLEAR ALL GAMES clears every saved draw of all five games (saved official results are kept).</div>
       <div class="status info" id="status" role="status" aria-live="polite">Enter a draw date, at least one complete bet, and six winning numbers.</div>
     </section>
 
