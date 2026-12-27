@@ -74,3 +74,9 @@ test('bets written with dashes or slashes are not mistaken for dates', () => {
   assert.deepEqual(parseTicket('05-12-23 34 40 41').bets, [[5, 12, 23, 34, 40, 41]]);
   assert.deepEqual(parseTicket('03/11/19/27/38/41').bets, [[3, 11, 19, 27, 38, 41]]);
 });
+
+test('a date that may be the purchase date is not treated as certain', () => {
+  assert.deepEqual(findTicketDate('DRAW 12/25/26'), { date: '2026-12-25', sure: true, problem: null });
+  assert.deepEqual(findTicketDate('12/25/26'), { date: '2026-12-25', sure: false, problem: null });
+  assert.equal(findTicketDate('SOLD 12/23/26 10:15').problem, 'none');
+});

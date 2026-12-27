@@ -56,12 +56,18 @@ export function parseResults(text, { fallbackDate = null } = {}) {
     const combos = combosIn(line);
     if (!GAME_LINE.test(line) || !combos.length) return;
     const dates = datesIn(line);
+    // more than one draw on a line: there is no telling which date goes with which numbers
+    const sixes = new Set(combos.filter(c => c.length === 6).map(c => c.join('-')));
+    if (gameFromLabel(line) != null && (new Set(dates).size > 1 || sixes.size > 1)) {
+      rejected.push(`${GAMES[gameFromLabel(line)].name}: found more than one ${sixes.size > 1 ? 'combination' : 'draw date'} on the same line. Not saved — paste one result per line.`);
+      return;
+    }
     rows.push({ label: line, combo: combos[0], date: dates.length ? dates[0] : fallbackDate, guessed: !dates.length, badDate: dates.length > 0 && !dates[0] });
   });
 
   // 2) column by column fallback. Columns are only paired when they line up exactly: with an entry
   //    missing there is no telling which one, and every row after it would get the wrong value.
-  if (!rows.length) {
+  if (!rows.length && !rejected.length) {
     const labels = lines.filter(l => GAME_LINE.test(l) && !NOT_A_GAME.test(l) && l.length < 40 && !combosIn(l).length);
     const combos = lines.flatMap(combosIn);
     const dates = lines.flatMap(datesIn);

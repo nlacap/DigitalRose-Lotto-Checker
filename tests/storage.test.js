@@ -143,13 +143,16 @@ test('2.7.0 data moves under the date it has, and the old copy is left alone', (
   const s = memStore({ [LEGACY_KEY]: old });
   const { state, warning } = loadState(s);
   assert.equal(warning, null);
+  assert.equal(loadState(s).migrated, true); // must be saved by the caller
+  assert.equal(state.byGame[0].draws['2026-12-22'].unverified, true); // could be from another date
   assert.equal(state.game, 4);
   assert.equal(state.byGame[0].date, '2026-12-22');
   assert.deepEqual(state.byGame[0].draws['2026-12-22'].wins, six(1));
   assert.equal(state.byGame[1].draws[''].bets[0][0], '7'); // undated bets stay undated
   saveState(state, s);
   assert.equal(s.m.get(LEGACY_KEY), old);
-  assert.deepEqual(loadState(s).state, state); // the new copy is used from now on
+  assert.equal(loadState(s).migrated, false); // the new copy is used from now on
+  assert.deepEqual(loadState(s).state, state);
 });
 
 test('2.7.0 winning numbers on a draw not held yet are left out; the bets stay', () => {

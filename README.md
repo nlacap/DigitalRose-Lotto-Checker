@@ -27,6 +27,7 @@ from the app footer. It walks through every step below with the real app.
    - open **📷 Scan or paste your ticket**, tap the box, choose **Scan Text**, point the camera
      at the ticket, then **FILL BETS**. The draw date printed on the ticket is read too: if the ticket
      is for another game or date the app asks first, and Cancel changes nothing.
+     A date that is unreadable, or more than one draw date, also needs a yes before anything is saved.
 3. **Get the winning numbers** — any of:
    - open **📋 Scan or paste official results**, paste the results table, tap **SAVE RESULTS**
      (see below),
@@ -79,7 +80,7 @@ What happens:
 - If the pasted text has no draw date (e.g. the date column was cut off), or a row would replace a
   different saved result, nothing is saved for that row until you tap **YES, SAVE**. PCSO's search-box
   date is not always the draw date.
-- Rows with an impossible date, rows that contradict each other, and columns that don't line up are
+- Rows with an impossible date, two dates or two combinations on one line, rows that contradict each other, and columns that don't line up are
   rejected with a message.
 
 Always confirm a winning ticket with PCSO before claiming a prize.
@@ -103,6 +104,10 @@ no more, no less.
   The lock lifts by itself at 9:00 PM. Philippine time is used even if the phone is set to another zone.
 - Changing the date, a bet or a winning number clears the last Compare result, so it never describes
   other numbers. The game and date being compared are shown above the button and in the result.
+- Winning numbers carried over from 2.7.0 or earlier are not used by Compare until you confirm or replace
+  them, or they match a saved official result.
+- Restoring a backup is all or nothing: if the device can't store it, nothing changes and the backup text
+  stays in the box. Official results that differ from yours are listed for you to decide.
 - Warnings (not blocking): date not on the game's usual draw day (silenced when a saved official
   result exists for that date), two identical bets.
 - Scanned/pasted tickets and results are validated line by line; rejected lines are listed, never
@@ -146,8 +151,8 @@ Data on the phone (localStorage):
 ## Development
 
 ```
-npm test                                # 64 unit tests, also run by GitHub Actions on every push
-python3 tests/browser/draws_test.py     # 27 browser tests of the page itself (needs Playwright + Chromium)
+npm test                                # 67 unit tests
+python3 tests/browser/draws_test.py     # 36 browser tests of the page itself (needs Playwright + Chromium)
 ```
 
 To preview locally, serve the folder over HTTP (ES modules don't load from `file://`):
@@ -179,7 +184,8 @@ video shows the scanned text appearing in the box.
 
 - **2.8.0** — Every draw is saved separately, by game **and** date. Before, a game had a single entry, so
   changing the date kept the old bets and winning numbers and Compare could announce a false win. Existing
-  data stays under the date it had (winning numbers on a draw not held yet are left out). New: saved-draws
+  data stays under the date it had (winning numbers on a draw not held yet are left out; others from
+  the older version must be confirmed once, because they could belong to another date). New: saved-draws
   list, GO TO NEXT DRAW, copy or move bets between dates, game and date shown beside Compare. The ticket's
   printed draw date is used, and dates or times are no longer read as bets. Cancelling a ticket changes
   nothing. Compare waits while the winning numbers conflict with the saved result. Results without a date,

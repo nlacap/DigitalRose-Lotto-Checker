@@ -10,7 +10,11 @@ const defaultStore = () => {
 
 export const blankRow = () => Array(PICK_COUNT).fill('');
 export const blankBets = () => Array.from({ length: BET_SLOTS }, blankRow);
-/** One draw of one game: its bets and its winning numbers. */
+/**
+ * One draw of one game: its bets and its winning numbers. `unverified: true` is added when the winning
+ * numbers came from 2.7.0 or earlier, where they could belong to another date: Compare must not use
+ * them until the user has confirmed or replaced them.
+ */
 export const blankEntry = () => ({ bets: blankBets(), wins: blankRow() });
 
 /**
@@ -55,6 +59,7 @@ const cleanDate = d => (typeof d === 'string' && parseIsoDate(d) ? d : '');
 const cleanEntry = e => ({
   bets: Array.from({ length: BET_SLOTS }, (_, i) => cleanRow(Array.isArray(e?.bets) ? e.bets[i] : null)),
   wins: cleanRow(e?.wins),
+  ...(e?.unverified === true && cleanRow(e?.wins).some(Boolean) ? { unverified: true } : {}),
 });
 
 const cleanGame = g => {
@@ -69,13 +74,14 @@ const cleanGame = g => {
 
 /**
  * A game saved by 2.7.0 or earlier: {date, bets, wins}. Everything stays under the date it already has.
- * The one thing left out is winning numbers on a draw that has not been held: they can only have been
- * carried over from an earlier date, and would be compared as if real once the draw takes place.
+ * Changing the date there kept the old winning numbers, so they cannot be trusted: on a draw not held at
+ * `now` they are certainly from another date and are left out; otherwise they are marked unverified.
  */
 const migrateGame = (g, now) => {
   const date = cleanDate(g?.date);
   const entry = cleanEntry(g);
   if (date && !resultsAvailable(date, now)) entry.wins = blankRow();
+  if (entry.wins.some(Boolean)) entry.unverified = true;
   return { date, draws: entryHasData(entry) ? { [date]: entry } : {} };
 };
 
@@ -83,6 +89,7 @@ const migrateGame = (g, now) => {
  * Coerce anything read from storage or a backup into a valid state object.
  * Accepts the current shape, the one-entry-per-game shape (2.7.0 and earlier),
  * and the original single-game shape {game, date, bets, wins}.
+ * `now` is when the data was captured; it only matters for the two older shapes.
  */
 export function sanitizeState(raw, now = new Date()) {
   const s = defaultState();
@@ -102,20 +109,28 @@ export function sanitizeState(raw, now = new Date()) {
   return s;
 }
 
-/** @returns {{state:object, warning:string|null}} */
+/**
+ * `migrated` means the data was read from the old key and has not been stored in the new form yet.
+ * The caller must save it at once: what is kept depends on which draws have been held at that moment.
+ * @returns {{state:object, warning:string|null, migrated:boolean}}
+ */
 export function loadState(store = defaultStore()) {
-  if (!store) return { state: defaultState(), warning: 'Storage is not available (Private Browsing?). Entries will not be saved.' };
+  if (!store) return { state: defaultState(), warning: 'Storage is not available (Private Browsing?). Entries will not be saved.', migrated: false };
 
   let text;
-  try { text = store.getItem(STORAGE_KEY) ?? store.getItem(LEGACY_KEY); }
-  catch { return { state: defaultState(), warning: 'Could not read saved data. Starting fresh.' }; }
-  if (text == null) return { state: defaultState(), warning: null };
+  let migrated = false;
+  try {
+    text = store.getItem(STORAGE_KEY);
+    if (text == null) { text = store.getItem(LEGACY_KEY); migrated = text != null; }
+  }
+  catch { return { state: defaultState(), warning: 'Could not read saved data. Starting fresh.', migrated: false }; }
+  if (text == null) return { state: defaultState(), warning: null, migrated: false };
 
   try {
-    return { state: sanitizeState(JSON.parse(text)), warning: null };
+    return { state: sanitizeState(JSON.parse(text)), warning: null, migrated };
   } catch {
     try { store.setItem(BACKUP_KEY, text); } catch { /* ignore */ }
-    return { state: defaultState(), warning: 'Saved data was damaged and has been reset. A backup copy was kept.' };
+    return { state: defaultState(), warning: 'Saved data was damaged and has been reset. A backup copy was kept.', migrated: false };
   }
 }
 

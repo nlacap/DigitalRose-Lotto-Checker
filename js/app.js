@@ -282,7 +282,11 @@ function spreadAcrossRow(x) {
   persist();
   clearResults();
   liveValidate(key);
-  if (key === 'w') showConflict();
+  if (key === 'w') {
+    if (cells.every(Boolean) && parts.length >= PICK_COUNT) delete draw().unverified; // all six replaced
+    persist();
+    showConflict();
+  }
   renderDraws();
   const dated = key !== 'w' ? syncAutoDate({ quiet: true }) : null;
   const extra = parts.length - (PICK_COUNT - start);
@@ -302,6 +306,7 @@ function onCellInput(e) {
 
   const key = x.dataset.row === 'w' ? 'w' : Number(x.dataset.row);
   rowCells(key)[Number(x.dataset.j)] = clean;
+  if (key === 'w' && !rowCells(key).some(Boolean)) delete draw().unverified; // emptied: starting over
   persist();
   clearResults();
   liveValidate(key);
@@ -407,15 +412,24 @@ function wire() {
   $('#useSaved').addEventListener('click', () => {
     const saved = findResult(results, state.game, slot().date);
     if (!saved) return;
-    draw().wins = saved.map(String);
+    setWins(saved);
     afterEdit('Winning numbers replaced with the saved official result.');
+  });
+  $('#confirmWins').addEventListener('click', () => {
+    if (validateSet(draw().wins, game().max).status !== 'ok') return;
+    delete draw().unverified;
+    afterEdit(`Winning numbers confirmed for ${fmtDate(slot().date)}.`);
   });
   $('#keepMine').addEventListener('click', () => {
     const mine = validateSet(draw().wins, game().max);
     const saved = findResult(results, state.game, slot().date);
     if (!saved || mine.status !== 'ok') return;
     if (!confirm(`Replace the saved result for ${game().name}, ${fmtDate(slot().date)}?\n\nSaved: ${fmtNums(saved)}\nYours: ${fmtNums(mine.numbers)}\n\nOnly do this if you checked yours against the official results.`)) return;
-    storeResults([{ gameIndex: state.game, date: slot().date, numbers: mine.numbers }]);
+    if (storeResults([{ gameIndex: state.game, date: slot().date, numbers: mine.numbers }])) {
+      delete draw().unverified;
+      persist();
+      render();
+    }
   });
 
   document.addEventListener('input', e => { if (e.target.classList?.contains('cell')) onCellInput(e); });
@@ -439,7 +453,7 @@ function wire() {
     heading: 'Select Winning Numbers',
     numbers: draw().wins.filter(Boolean),
     max: game().max,
-    onSave: nums => { draw().wins = nums.map(String); afterEdit('Winning numbers saved.'); },
+    onSave: nums => { setWins(nums); afterEdit('Winning numbers saved.'); },
   }));
 
   $('#luckyEmpty').addEventListener('click', luckyEmptyBets);
@@ -451,8 +465,8 @@ function wire() {
   });
 
   $('#clearSaved').addEventListener('click', () => {
-    results = {};
-    const saved = saveResults(results);
+    const saved = saveResults({});
+    if (saved.ok) results = {};
     renderSavedList();
     render();
     setStatus(saved.ok ? 'info' : 'warn', saved.ok ? 'Saved official results cleared for all games.' : saved.error);
@@ -534,9 +548,20 @@ function fillFromTicket() {
   const date = r.date ?? (gi === state.game ? slot().date : '');
   const name = GAMES[gi].name;
   const otherGame = gi !== state.game;
-  const otherDate = r.date && slot().date && r.date !== slot().date;
-  if (otherGame || otherDate) {
-    const lines = [`This ticket looks like:\n${name}${r.date ? '\n' + fmtDate(r.date) : ' (no draw date found)'}`];
+  const otherDate = r.date && r.date !== slot().date && (slot().date || !r.dateSure);
+  if (r.dateProblem === 'invalid' || r.dateProblem === 'several') {
+    // The ticket has a draw date but it can't be used, so nothing is saved without a clear yes.
+    const why = TICKET_DATE_NOTES[r.dateProblem];
+    if (otherGame || !date) {
+      hint.textContent = `${why} Nothing was saved. Select ${name} and the draw date above, then tap FILL BETS again.`;
+      return;
+    }
+    if (!confirm(`${why}\n\nIs the ticket for the draw on screen?\n${name}\n${fmtDate(date)}\n\nCancel changes nothing.`)) {
+      hint.textContent = 'Nothing was changed. Set the draw date above, then tap FILL BETS again.';
+      return;
+    }
+  } else if (otherGame || otherDate) {
+    const lines = [`This ticket looks like:\n${name}${r.date ? '\n' + fmtDate(r.date) + (r.dateSure ? '' : ' (this could be the date you bought it)') : ' (no draw date found)'}`];
     lines.push(...validateDrawDate(date, GAMES[gi]).warnings);
     if (!confirm(lines.join('\n\n') + '\n\nSave the bets there? Cancel changes nothing.')) {
       hint.textContent = 'Nothing was changed. If the ticket was read wrongly, correct the game or date in the box and try again.';
@@ -553,7 +578,7 @@ function fillFromTicket() {
 
 const TICKET_DATE_NOTES = {
   none: 'No draw date was found on the ticket.',
-  several: 'The ticket shows more than one date, so none was used.',
+  several: 'The ticket shows more than one draw date.',
   invalid: 'The date on the ticket could not be read.',
 };
 
@@ -595,13 +620,32 @@ function conflictingResult() {
   return typed.status === 'ok' && typed.numbers.join() === saved.join() ? null : saved;
 }
 
-/** Show or hide the message and buttons for settling a conflict. Call after liveValidate('w'), which resets the hint. */
+/** Replace all six winning numbers with ones known to be for the draw on screen. */
+function setWins(nums) {
+  draw().wins = nums.map(String);
+  delete draw().unverified;
+}
+
+/** Winning numbers from 2.7.0 or earlier that nobody has confirmed. A matching saved result is confirmation. */
+function winsUnverified() {
+  if (!draw().unverified || waitingForDraw()) return false;
+  const saved = slot().date && findResult(results, state.game, slot().date);
+  return !(saved && !conflictingResult());
+}
+
+/** Show or hide the message and buttons for settling a conflict, or for confirming older numbers. Call after liveValidate('w'), which resets the hint. */
 function showConflict() {
   const saved = conflictingResult();
   $('#useSaved').hidden = !saved;
   $('#keepMine').hidden = !saved || validateSet(draw().wins, game().max).status !== 'ok';
-  if (!saved) return;
+  const unverified = !saved && winsUnverified();
+  $('#confirmWins').hidden = !unverified || !slot().date || validateSet(draw().wins, game().max).status !== 'ok';
   const hint = $('#winHint');
+  if (unverified) {
+    hint.className = 'hint warn';
+    hint.textContent = `${hint.textContent} These numbers were saved by an older version, which could keep them from another date. Check them against the official results for this draw.`.trim();
+  }
+  if (!saved) return;
   hint.className = 'hint warn';
   hint.textContent = `${hint.textContent.trim()} The saved official result for this draw is ${fmtNums(saved)}, which is different from the numbers entered.`.trim();
 }
@@ -615,7 +659,7 @@ function autoFillWinning() {
   if (!slot().date || waitingForDraw() || draw().wins.some(Boolean)) return 'none';
   const saved = findResult(results, state.game, slot().date);
   if (!saved) return 'none';
-  draw().wins = saved.map(String);
+  setWins(saved);
   persist();
   render();
   return 'filled';
@@ -680,18 +724,25 @@ function setPending(list) {
   }));
 }
 
-/** Save results and show what happened. `confirmed` = these are the ones that were waiting. */
+/**
+ * Save results and show what happened. `confirmed` = these are the ones that were waiting.
+ * @returns {boolean} false when the device could not store them; nothing has changed then
+ */
 function storeResults(list, rejected = [], confirmed = false) {
   const hint = $('#resultsHint');
   const notes = [...rejected];
-  let saved = { ok: true };
   if (list.length) {
     // start from what is stored now, so results saved in another tab are never lost
     const merged = mergeResults(loadResults(), list);
-    saved = saveResults(merged.db);
+    const saved = saveResults(merged.db);
+    if (!saved.ok) {
+      hint.className = 'hint warn';
+      hint.textContent = saved.error;
+      setStatus('error', 'The official results were NOT saved. ' + saved.error);
+      return false;
+    }
     results = merged.db;
     if (merged.changed) notes.push(`${plural(merged.changed, 'saved result')} replaced with the new numbers.`);
-    if (!saved.ok) notes.push(saved.error);
   }
   if (confirmed) setPending([]);
 
@@ -706,12 +757,13 @@ function storeResults(list, rejected = [], confirmed = false) {
   hint.textContent = notes.join(' ');
   if (!list.length) {
     setStatus('warn', 'Nothing was saved yet. Check the notes under the paste box.', notes);
-    return;
+    return true;
   }
   setStatus(notes.length ? 'warn' : 'success',
     `Saved ${plural(list.length, 'official result')}` +
     (auto === 'filled' ? ' and filled the winning numbers.' : '.') + ' Please check them against the official results.',
     [...list.map(r => `${GAMES[r.gameIndex].id} ${fmtDate(r.date)}: ${fmtNums(r.numbers)}`), ...notes]);
+  return true;
 }
 
 // ---------------------------------------------------------------- back up / restore
@@ -748,21 +800,44 @@ function restoreBackup() {
     : '';
   const hasData = state.byGame.some(gameHasData);
   // nothing here to lose (e.g. a fresh Home Screen copy) → no need to ask
-  if (hasData && !confirm(`Restore the backup${when}?\n\nIt has ${bets} bet${bets === 1 ? '' : 's'} in ${games} game${games === 1 ? '' : 's'}. All saved draws on this device — dates, bets and winning numbers — will be replaced. Saved official results from the backup are added to the ones here.`)) return;
+  if (hasData && !confirm(`Restore the backup${when}?\n\nIt has ${bets} bet${bets === 1 ? '' : 's'} in ${games} game${games === 1 ? '' : 's'}. All saved draws on this device — dates, bets and winning numbers — will be replaced. Saved official results from the backup are added to the ones here; any that differ from yours are shown for you to decide.`)) return;
+
+  // Results that contradict ones saved here are never replaced silently: they go to the confirm list.
+  const mine = loadResults();
+  const list = resultsToList(r.results);
+  const clash = list.filter(x => (findResult(mine, x.gameIndex, x.date) ?? x.numbers).join() !== x.numbers.join());
+  const merged = mergeResults(mine, list.filter(x => !clash.includes(x)));
+
+  // Store both parts before showing anything. If either fails, put things back and keep the backup text.
+  let saved = saveState(r.state);
+  if (saved.ok) {
+    saved = saveResults(merged.db);
+    if (!saved.ok) saveState(state);
+  }
+  if (!saved.ok) {
+    hint.className = 'hint warn';
+    hint.textContent = 'Nothing was changed. Your backup text is still in the box — copy it somewhere safe, free some storage, then try again.';
+    setStatus('error', 'The backup could NOT be used. ' + saved.error);
+    return;
+  }
 
   state = r.state;
-  const merged = mergeResults(loadResults(), resultsToList(r.results));
   results = merged.db;
-  const saved = saveResults(results);
   persist();
   render();
   renderSavedList();
   autoFillWinning();
   $('#backupText').value = '';
-  setStatus(saved.ok ? 'success' : 'warn',
-    `Backup restored: ${bets} bet${bets === 1 ? '' : 's'} in ${games} game${games === 1 ? '' : 's'}` +
-    (merged.added ? `, ${merged.added} saved official result${merged.added === 1 ? '' : 's'} added` : '') + '.' +
-    (saved.ok ? '' : ' ' + saved.error));
+  setPending(clash);
+  if (clash.length) {
+    $('#resultsFill').open = true;
+    $('#resultsHint').className = 'hint warn';
+    $('#resultsHint').textContent = 'The backup has different numbers for the draws below. Your saved results were kept.';
+  }
+  setStatus(clash.length ? 'warn' : 'success',
+    `Backup restored: ${plural(bets, 'bet')} in ${plural(games, 'game')}` +
+    (merged.added ? `, ${plural(merged.added, 'saved official result')} added` : '') + '.',
+    clash.length ? [`${plural(clash.length, 'official result')} in the backup differ from yours and were not used. Decide under “Scan or paste official results”.`] : []);
 }
 
 // ---------------------------------------------------------------- Lucky Pick
@@ -813,7 +888,9 @@ function afterEdit(message) {
   const dated = autoSetDate();
   persist();
   render();
-  setStatus('info', dated ? `${message} ${dated}` : message);
+  const text = dated ? `${message} ${dated}` : message;
+  if (unsaved) setStatus('error', `${text} But it could NOT be saved on this device — see the message at the top.`);
+  else setStatus('info', text);
 }
 
 // ---------------------------------------------------------------- compare
@@ -864,6 +941,8 @@ function runCompare() {
     markBad('w', win.badIndexes);
   } else if (conflictingResult()) {
     problems.push(`Winning numbers: you entered ${fmtNums(win.numbers)}, but the saved official result for this draw is ${fmtNums(conflictingResult())}. Choose which one is correct above, then compare again.`);
+  } else if (winsUnverified()) {
+    problems.push('Winning numbers: these were saved by an older version and could be from another date. Check them against the official results, then tap YES, THESE ARE CORRECT above (or enter the right ones).');
   }
 
   const validBets = bets.map(r => (r.status === 'ok' ? r.numbers : null));
@@ -932,10 +1011,12 @@ window.addEventListener('error', e => setStatus('error', 'Unexpected error: ' + 
 window.addEventListener('unhandledrejection', e => setStatus('error', 'Unexpected error: ' + (e.reason?.message || e.reason || 'unknown') + '.'));
 
 build();
-if (autoSetDate()) persist(); // bets saved without a date (e.g. from an older version) → next draw date
+const datedAtStart = autoSetDate(); // bets saved without a date (e.g. from an older version) → next draw date
+if (datedAtStart || initial.migrated) persist(); // migrated data is stored at once, see loadState
 render();
 renderSavedList();
 if (autoFillWinning() === 'filled') setStatus('info', 'Winning numbers filled from saved official results.');
+if (initial.migrated && unsaved) setStatus('error', 'Your data from the older version was loaded but could NOT be saved in the new form. Free some storage on this device, then reopen the app. The original data is still there.');
 if (initial.warning) {
   setStatus('warn', initial.warning);
   $('#saveState').textContent = '⚠ ' + initial.warning;

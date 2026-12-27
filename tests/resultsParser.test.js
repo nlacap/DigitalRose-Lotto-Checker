@@ -120,3 +120,13 @@ test('columns that do not line up are rejected, not guessed', () => {
   assert.equal(combos.results.length, 0);
   assert.equal(combos.rejected.length, 1);
 });
+
+test('a line with two dates or two combinations is rejected', () => {
+  for (const t of ['Lotto 6/42 07-08-09-10-11-12 12/19/2026 12/22/2026', 'Lotto 6/42 07-08-09-10-11-12 12/19/2026 2/30/2026',
+    'Lotto 6/42 07-08-09-10-11-12 12/19/2026 Megalotto 6/45 01-02-03-04-05-06 12/19/2026']) {
+    const r = parseResults(t, { fallbackDate: '2026-12-19' });
+    assert.equal(r.results.length, 0, t);
+    assert.match(r.rejected[0], /more than one/);
+  }
+  assert.equal(parseResults('Lotto 6/42 07-08-09-10-11-12 12/19/2026 12/19/2026').results.length, 1);
+});

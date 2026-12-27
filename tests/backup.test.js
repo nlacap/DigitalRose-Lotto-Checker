@@ -101,3 +101,14 @@ test('a backup from 2.7.0 (one entry per game) is still restored', () => {
   assert.deepEqual(r.state.byGame[0].draws['2026-10-29'].bets[0], ['1', '2', '3', '4', '5', '6']);
   assert.deepEqual(r.state.byGame[0].draws['2026-10-29'].wins, ['7', '8', '9', '10', '11', '12']);
 });
+
+test('an old backup is judged by when it was made, not when it is restored', () => {
+  const wins = ['7', '8', '9', '10', '11', '12'];
+  const old = exportedAt => JSON.stringify({ app: BACKUP_APP, format: 1, exportedAt, state: { v: 2, game: 0, byGame: [{ date: '2026-10-29', bets: [wins], wins }] }, results: {} });
+  const before = parseBackup(old('2026-10-27T03:00:00Z')).state.byGame[0].draws['2026-10-29'];
+  assert.deepEqual(before.wins, Array(6).fill('')); // that draw had not been held yet
+  assert.deepEqual(before.bets[0], wins);
+  const after = parseBackup(old('2026-10-30T03:00:00Z')).state.byGame[0].draws['2026-10-29'];
+  assert.deepEqual(after.wins, wins);
+  assert.equal(after.unverified, true);
+});

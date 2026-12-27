@@ -262,9 +262,97 @@ def data_from_2_7_0_is_kept(a, new):
     a.page.evaluate("([k, v]) => { localStorage.clear(); localStorage.setItem(k, JSON.stringify(v)); }", [LEGACY, old])
     a.page.reload()
     assert (a.selected, a.row(0), a.row("w")) == (D22, S, S)
+    assert a.store()["byGame"][0]["draws"][D22]      # stored in the new form without any edit
     a.date(D26); a.put(0, T); a.page.reload(); a.date(D22)
     assert a.row(0) == S and a.store(LEGACY) == old
     a.game("6/45"); assert (a.row(0), a.row("w")) == (T, "")   # that draw has not been held
+
+def legacy(a, iso, now=None):
+    """Start from 2.7.0 data: bet and winning numbers S for one 6/42 draw."""
+    six = [str(int(x)) for x in S.split("-")]
+    old = {"v": 2, "game": 0, "byGame": [{"date": iso, "bets": [six], "wins": six}]}
+    a.page.evaluate("([k, v]) => { localStorage.clear(); localStorage.setItem(k, JSON.stringify(v)); }", [LEGACY, old])
+    if now: a.page.clock.set_fixed_time(datetime.datetime.fromisoformat(now))
+    a.page.reload()
+
+FAIL_WRITES = "k => { const f = Storage.prototype.setItem; Storage.prototype.setItem = function (x, v) { if (x === k) throw new DOMException('full', 'QuotaExceededError'); f.call(this, x, v); }; }"
+
+@test
+def old_winning_numbers_do_not_return_after_the_draw(a, new):
+    legacy(a, D29); assert a.row("w") == ""
+    a.page.clock.set_fixed_time(datetime.datetime.fromisoformat("2026-12-29T21:05:00+08:00")); a.page.reload()
+    assert (a.row(0), a.row("w")) == (S, "") and not a.jackpot()
+
+@test
+def first_opened_after_the_draw_old_numbers_need_a_yes(a, new):
+    legacy(a, D29, "2026-12-29T21:05:00+08:00")
+    assert a.row("w") == S and a.shown("#confirmWins")
+    assert not a.jackpot() and "older version" in a.status
+    a.page.reload(); assert not a.jackpot()          # still not confirmed
+    a.click("#confirmWins"); assert not a.shown("#confirmWins") and a.jackpot()
+    a.page.reload(); assert a.jackpot()              # remembered
+
+@test
+def replacing_old_numbers_also_settles_it(a, new):
+    legacy(a, D22); a.page.locator('.cell[data-row="w"][data-j="5"]').fill("9")
+    assert a.shown("#confirmWins")                   # changing one number does not vouch for the other five
+    a.put("w", T); assert not a.shown("#confirmWins"); a.click("#compare"); assert "Best result: 0/6" in a.status
+    legacy(a, D22); a.results(f"Lotto 6/42 {S} 12/22/2026")
+    assert not a.shown("#confirmWins") and a.jackpot()  # same as the saved official result
+
+@test
+def migration_that_cannot_be_saved_says_so(a, new):
+    a.page.add_init_script(f"({FAIL_WRITES})('{KEY}')"); legacy(a, D22)
+    assert a.store() is None and "could NOT be saved" in a.status and not a.jackpot() and a.store(LEGACY)
+
+@test
+def ticket_with_unusable_date_needs_a_yes(a, new):
+    for lines in ("DRAW 2/30/2026", "DRAW 12/19/2026\nDRAW 12/22/2026"):
+        a.date(D19); before = a.store(); a.answer = False
+        a.ticket(f"LOTTO 6/42\n{lines}\nA. {T}")
+        assert "Dec 19, 2026" in a.dialogs[-1] and a.store() == before
+    a.answer = True; a.click("#fillBets"); assert (a.selected, a.row(0)) == (D19, T)
+    a.date(""); a.click("#fillBets"); assert a.row(0) == "" and "Nothing was saved" in a.text("#ticketHint")
+    a.game("6/45"); a.click("#fillBets"); assert a.row(0) == "" and a.selected == ""
+
+@test
+def possible_purchase_date_needs_a_yes(a, new):
+    a.answer = False; a.ticket(f"LOTTO 6/42\n12/22/2026\nA. {T}")
+    assert "bought" in a.dialogs[-1] and a.row(0) == ""
+
+def restore(a, text):
+    a.page.evaluate("document.querySelector('#backupFill').open = true")
+    a.page.fill("#backupText", text); a.click("#restoreBackup")
+
+def backup(iso, nums, saved=None):
+    six = [str(int(x)) for x in nums.split("-")]
+    return json.dumps({"app": "DigitalRose Lotto Checker", "format": 2, "results": saved or {},
+                       "state": {"v": 3, "game": 0, "byGame": [{"date": iso, "draws": {iso: {"bets": [six], "wins": six}}}]}})
+
+@test
+def restore_keeps_my_results_when_the_backup_differs(a, new):
+    a.results(f"Lotto 6/42 {S} 12/19/2026")
+    restore(a, backup(D19, T, {"0": {D19: [7, 8, 9, 10, 11, 12], D22: [1, 2, 3, 4, 5, 9]}}))
+    assert a.store(RESULTS)["0"] == {D22: [1, 2, 3, 4, 5, 9], D19: [1, 2, 3, 4, 5, 6]}
+    assert a.shown("#pendingBox") and "replaces the saved" in a.text("#pendingList") and a.row(0) == T
+    assert not a.jackpot()
+    a.click("#savePending"); assert a.store(RESULTS)["0"][D19] == [7, 8, 9, 10, 11, 12] and a.jackpot()
+
+@test
+def failed_restore_changes_nothing_and_keeps_the_text(a, new):
+    a.date(D19); a.put(0, S); before = a.store()
+    for key in (KEY, RESULTS):
+        a.page.evaluate(FAIL_WRITES, key)
+        restore(a, backup(D22, T, {"0": {D22: [1, 2, 3, 4, 5, 6]}}))
+        assert "could NOT be used" in a.status and a.page.input_value("#backupText")
+        assert (a.selected, a.row(0)) == (D19, S)
+        assert a.store() == before and not a.store(RESULTS)
+        a.page.reload()
+
+@test
+def results_that_cannot_be_stored_are_reported(a, new):
+    a.date(D19); a.page.evaluate(FAIL_WRITES, RESULTS); a.results(f"Lotto 6/42 {S} 12/19/2026")
+    assert "NOT saved" in a.status and a.row("w") == "" and a.page.input_value("#resultsText")
 
 @test
 def fits_a_small_phone(a, new):
